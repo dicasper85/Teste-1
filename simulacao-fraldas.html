@@ -704,7 +704,7 @@ function renderSim() {
   }
   productivity.append(table(['Atividade','Produtividade','Unidade','Produtividade sem fraldas','Unidade'], rates));
   const panels = [container, ...scenarios.map(scenario => scenario.details)];
-  $('sim').replaceChildren(...(ppr ? [productivity, ...panels] : [...panels, productivity]));
+  $('sim').replaceChildren(...panels, productivity);
 }
 
 function renderGrid() {
