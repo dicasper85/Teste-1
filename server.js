@@ -36,7 +36,20 @@ http.createServer(async (req,res) => {
       return send(401);
     }
     if (req.method === 'GET') {
-      if (path === '/' || path === '/simulacao-fraldas.html') return send(200,html,'text/html; charset=utf-8');
+      if (path === '/' || path === '/simulacao-fraldas.html') {
+        let scenario = null;
+        try {
+          const {rows} = await db.query('SELECT version, edits FROM public.simulacao_fraldas WHERE id=1');
+          if (!valid(rows[0]?.edits)) throw Error('Invalid scenario');
+          scenario = rows[0];
+        } catch (error) {
+          console.error('Scenario unavailable', error.code || error.message);
+        }
+        const page = html.replace('<!--scenario-->', () =>
+          '<script type="application/json" id="scenario">' +
+          JSON.stringify(scenario).replaceAll('<', '\\u003c') + '</script>');
+        return send(200,page,'text/html; charset=utf-8');
+      }
       if (path === '/caminhao-id-logistics.png') return send(200,truck,'image/png');
       if (path === '/api/simulacao') {
         const {rows} = await db.query('SELECT version, edits FROM public.simulacao_fraldas WHERE id=1');
