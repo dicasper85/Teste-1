@@ -296,23 +296,44 @@ const retry = element('button', 'Tentar novamente');
 retry.onclick = save;
 $('status').after(retry);
 retry.hidden = true;
+const draftKey = 'simulacao-fraldas-rascunho-v1';
+let shared = false;
+function validSheets(sheets) {
+  return Array.isArray(sheets) && sheets.length === workbook.length &&
+    sheets.every((sheet,i) => sheet && typeof sheet === 'object' && !Array.isArray(sheet) &&
+      Object.entries(sheet).every(([key,value]) => validEdit(i,key,value)));
+}
 function loadSimulation() {
   const data = JSON.parse($('scenario')?.textContent || 'null');
-  const connected = data && Number.isInteger(data.version) &&
-    data.edits.length === workbook.length && data.edits.every((sheet,i) =>
-      Object.entries(sheet).every(([key,value]) => validEdit(i,key,value)));
-  if (connected) {
+  let draft;
+  try { draft = JSON.parse(localStorage.getItem(draftKey)); } catch {}
+  shared = Boolean(data && Number.isInteger(data.version) && validSheets(data.edits));
+  if (shared) {
     edits = data.edits;
     version = data.version;
+    $('status').textContent = 'Cenário compartilhado • Salvamento automático';
+    if (validSheets(draft)) {
+      const open = element('button', 'Abrir rascunho local');
+      open.onclick = () => {
+        if (dirty || saving) return;
+        open.remove();
+        showDraft(draft);
+        showView(true);
+      };
+      retry.after(open);
+    }
+  } else {
+    showDraft(validSheets(draft) ? draft : edits);
   }
   renderSim();
-  if (connected) {
-    $('status').textContent = 'Cenário compartilhado • Salvamento automático';
-    document.querySelector('.bar').inert = false;
-  } else {
-    $('sim').querySelectorAll('input, select, button, textarea').forEach(control => control.disabled = true);
-    $('status').textContent = 'Cenário indisponível. Exibindo valores originais somente para leitura.';
-    retry.textContent = 'Recarregar cenário';
+  document.querySelector('.bar').removeAttribute('inert');
+}
+function showDraft(sheets) {
+  shared = false;
+  edits = sheets;
+  $('status').textContent = 'Rascunho local • As edições ficam neste navegador e não são enviadas ao banco.';
+  if (location.protocol !== 'file:') {
+    retry.textContent = 'Recarregar cenário compartilhado';
     retry.onclick = () => location.reload();
     retry.hidden = false;
   }
@@ -341,6 +362,17 @@ function format(value, cell) {
 }
 
 async function save() {
+  if (!shared) {
+    try {
+      localStorage.setItem(draftKey, JSON.stringify(edits));
+      dirty = false;
+      $('status').textContent = 'Rascunho salvo apenas neste navegador.';
+    } catch {
+      dirty = true;
+      $('status').textContent = 'Edições somente nesta sessão. O navegador bloqueou o armazenamento local.';
+    }
+    return;
+  }
   dirty = true;
   if (saving) return;
   saving = true;
@@ -676,7 +708,7 @@ $('show-sim').addEventListener('click', () => showView(true));
 $('show-data').addEventListener('click', () => showView(false));
 $('reset').addEventListener('click', () => {
   if (edits.some(sheet => Object.keys(sheet).length) &&
-      !confirm('Restaurar as oito abas para todos os usuários?')) return;
+      !confirm(shared ? 'Restaurar as oito abas para todos os usuários?' : 'Restaurar as oito abas do rascunho local?')) return;
   edits = workbook.map(() => ({}));
   save();
 
