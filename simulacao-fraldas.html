@@ -329,6 +329,7 @@ function loadSimulation() {
   document.querySelector('.bar').removeAttribute('inert');
 }
 function showDraft(sheets) {
+  undoStack.length = 0;
   shared = false;
   edits = sheets;
   $('status').textContent = 'Rascunho local • As edições ficam neste navegador e não são enviadas ao banco.';
@@ -402,11 +403,35 @@ async function save() {
     saving = false;
   }
 }
+const undoStack = [];
+const confirmed = new WeakMap();
+function rememberEdits() {
+  undoStack.push(edits.map(sheet => ({...sheet})));
+  if (undoStack.length > 100) undoStack.shift();
+}
 function applyValue(sheet, address, value) {
-  if (value === original(sheet, address)) delete edits[sheet][address];
-  else edits[sheet][address] = value;
+  const next = value === original(sheet, address) ? undefined : value;
+  if (edits[sheet][address] === next) return;
+  rememberEdits();
+  if (next === undefined) delete edits[sheet][address];
+  else edits[sheet][address] = next;
   save();
 }
+document.addEventListener('keydown', event => {
+  if (event.defaultPrevented || event.isComposing || event.altKey || event.shiftKey ||
+      !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'z') return;
+  // Preserve native undo while a number is still being typed.
+  const field = event.target;
+  if ($('cell-dialog').open || (confirmed.has(field) &&
+      (field.validity.badInput || field.value !== confirmed.get(field)))) return;
+  event.preventDefault();
+  if (!undoStack.length) return;
+  edits = undoStack.pop();
+  const expanded = $('sim').querySelector('details')?.open;
+  showView(!$('sim').hidden);
+  if (expanded) $('sim').querySelector('details').open = true;
+  save();
+});
 function numberField(label, value, onChange, percent = false) {
   const wrapper = element('label');
   const input = element('input');
@@ -416,8 +441,10 @@ function numberField(label, value, onChange, percent = false) {
   if (percent) { input.min = '0'; input.max = '100'; }
   const scale = percent ? 100 : 1;
   input.value = percent ? Number((value * scale).toPrecision(15)) : value;
+  confirmed.set(input, input.value);
   input.addEventListener('change', () => {
     if (!input.reportValidity()) return;
+    confirmed.set(input, input.value);
     onChange(input.valueAsNumber / scale);
   });
   wrapper.append(element('span', label));
@@ -522,14 +549,15 @@ function processInput(row, column, refresh) {
     input.placeholder = number(reference);
     input.title = 'Taxa de referência: ' + number(reference, 8) + '. Limpe o campo para usar essa taxa.';
   }
+  confirmed.set(input, input.value);
   input.addEventListener('change', () => {
     const value = input.valueAsNumber;
     input.setCustomValidity(!isShare && input.value !== '' && !(value > 0) ?
       'Informe uma taxa maior que zero.' : '');
     if (!input.reportValidity()) return;
+    confirmed.set(input, input.value);
     if (!isShare && input.value === '' || isShare && value / 100 === defaultShares[row]) {
-      delete edits[0][address];
-      save();
+      applyValue(0, address, undefined);
     } else applyValue(0, address, isShare ? value / 100 : value);
     refresh();
   });
@@ -709,6 +737,7 @@ $('show-data').addEventListener('click', () => showView(false));
 $('reset').addEventListener('click', () => {
   if (edits.some(sheet => Object.keys(sheet).length) &&
       !confirm(shared ? 'Restaurar as oito abas para todos os usuários?' : 'Restaurar as oito abas do rascunho local?')) return;
+  if (edits.some(sheet => Object.keys(sheet).length)) rememberEdits();
   edits = workbook.map(() => ({}));
   save();
 
