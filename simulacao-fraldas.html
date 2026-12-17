@@ -310,7 +310,7 @@ function loadSimulation() {
     $('status').textContent = 'Cenário compartilhado • Salvamento automático';
     document.querySelector('.bar').inert = false;
   } else {
-    $('sim').inert = true;
+    $('sim').querySelectorAll('input, select, button, textarea').forEach(control => control.disabled = true);
     $('status').textContent = 'Cenário indisponível. Exibindo valores originais somente para leitura.';
     retry.textContent = 'Recarregar cenário';
     retry.onclick = () => location.reload();
@@ -566,7 +566,7 @@ function renderSim() {
     scenario.details = details;
   }
   const productivity = element('details', null, 'panel');
-  productivity.append(element('summary', 'Produtividade de referência'));
+  productivity.append(element('summary', 'Produtividade de referência MTM'));
   const rates = [];
   for (let row = 3; row <= 15; row++) {
     const [activity, rate, unit, rateWithoutDiapers, unitWithoutDiapers] =
