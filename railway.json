@@ -1,0 +1,9 @@
+{
+  "deploy": {
+    "preDeployCommand": [
+      "npm run migrate"
+    ],
+    "startCommand": "npm start",
+    "healthcheckPath": "/health"
+  }
+}

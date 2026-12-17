@@ -9,12 +9,56 @@
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}button,input,select{font:inherit}button,select{cursor:pointer}button{border:1px solid var(--line);border-radius:9px;background:white;color:var(--ink);padding:.55rem .85rem}button:hover{border-color:var(--accent)}:focus-visible{outline:3px solid #4cb69f;outline-offset:2px}header{background:var(--deep);color:white;padding:26px max(20px,calc((100% - 1340px)/2)) 36px}header p{color:#b7d8cf;margin:0}h1,h2,h3,p{margin-top:0}h1{margin-bottom:5px;font-size:clamp(1.8rem,4vw,3rem);letter-spacing:-.045em}h2{font-size:1.25rem;margin-bottom:12px}h3{font-size:1rem;margin-bottom:10px}main{max-width:1380px;margin:auto;padding:20px}.bar,.toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.bar{justify-content:space-between;margin-bottom:18px}.tabs{display:flex;gap:6px}.tabs button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:white}.panel{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:16px}.scenarios{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.fields,.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}.fields label{display:grid;align-content:start;gap:4px;font-size:.83rem;color:var(--muted)}input,select{border:1px solid #b7c9c3;border-radius:7px;padding:.45rem .55rem;color:var(--ink);background:white;min-width:0}input{width:100%}.metrics{margin-top:15px;grid-template-columns:repeat(3,minmax(0,1fr))}.metric{background:#eaf4ef;padding:10px;border-radius:8px}.metric span{font-size:.78rem;color:var(--muted);display:block}.metric strong{font-size:clamp(1rem,2vw,1.35rem);font-variant-numeric:tabular-nums}.scroll{overflow:auto;border:1px solid var(--line);border-radius:9px}.sheet-grid{max-height:58vh}table{border-collapse:separate;border-spacing:0;width:100%;font-variant-numeric:tabular-nums}th,td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:left}thead th{background:#e9f1ed;position:sticky;top:0;z-index:1;font-size:.78rem}tbody tr:nth-child(even){background:#f7faf8}.number{text-align:right;white-space:nowrap}.sheet-grid td{border-right:1px solid var(--line);min-width:65px;max-width:330px;white-space:pre-wrap;overflow-wrap:anywhere}.rownum{position:sticky;left:0;background:#e9f1ed}.cell-button{border:0;background:transparent;border-radius:3px;text-align:inherit;padding:0;width:100%;overflow-wrap:anywhere}.editable{color:var(--accent);text-decoration:underline dotted;text-underline-offset:3px}.warning{color:#87511d}.toolbar{margin-bottom:12px}.toolbar label{display:flex;align-items:center;gap:8px}.help,.status{color:var(--muted);font-size:.85rem}.status:empty{display:none}details summary{cursor:pointer;font-weight:650}details[open] summary{margin-bottom:12px}dialog{border:1px solid var(--line);border-radius:14px;color:var(--ink);width:min(90vw,600px);background:white;padding:22px}dialog::backdrop{background:#0a2721a0}code,.note{white-space:pre-wrap;overflow-wrap:anywhere}.dialog-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}.pct{display:flex;align-items:center;gap:5px}[hidden]{display:none!important}
 @media(max-width:820px){.scenarios{grid-template-columns:1fr}main{padding:12px}.panel{padding:12px}}
 .process-input{width:7.3rem;color:var(--accent);text-align:right;font-variant-numeric:tabular-nums}.process-input::placeholder{color:var(--accent);opacity:1}.process-value{display:block}
+.ixd-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 28rem);
+  align-items: center;
+  gap: 2rem;
+  padding-block: clamp(1.75rem, 4vw, 3.25rem);
+  background: radial-gradient(ellipse at 82% 45%, #295867, transparent 56%), #102533;
+  border-bottom: 4px solid #cf2738;
+}
+.ixd-header h1 {
+  line-height: 1.12;
+  margin-bottom: .7rem;
+}
+.ixd-header p {
+  color: #d0e4ea;
+}
+.ixd-header .ixd-header__label {
+  margin-bottom: .7rem;
+  color: #96e2db;
+  font-weight: 700;
+  letter-spacing: .045em;
+}
+.ixd-header__truck {
+  display: block;
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(0 12px 14px #081a2480);
+}
+@media (max-width: 740px) {
+  .ixd-header {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.25rem;
+  }
+  .ixd-header__truck {
+    max-width: 24rem;
+  }
+}
 </style>
 </head>
 <body>
-<header><p>Amazon IXD · MTM</p><h1>Simulação de fraldas</h1><p>Dimensionamento de equipe e produtividade por processo</p></header>
+<header class="ixd-header">
+  <div>
+    <p class="ixd-header__label">IXD - Inbound Cross Docking</p>
+    <h1>Simulação do volume x perfil de carga</h1>
+    <p>Dimensionamento de equipe e produtividade por processo</p>
+  </div>
+  <img class="ixd-header__truck" src="caminhao-id-logistics.png" alt="Caminhão da ID Logistics">
+</header>
 <main>
-<div class="bar">
+<div class="bar" inert>
   <nav class="tabs" aria-label="Visualização">
     <button id="show-sim" aria-pressed="true">Simulador</button>
     <button id="show-data" aria-pressed="false">Dados e fórmulas</button>
@@ -229,7 +273,7 @@ const element = (tag, value, className) => {
   if (className) node.className = className;
   return node;
 };
-const storageKey = 'simulacao-fraldas-rev1';
+
 const editable = cell => cell && !cell[1] && typeof cell[0] === 'number';
 const processRows = [...Array.from({length: 11}, (_, i) => i + 19),
   ...Array.from({length: 11}, (_, i) => i + 38)];
@@ -246,14 +290,34 @@ function validEdit(index, address, value) {
   return Boolean(editable(workbook[index].cells[address]));
 }
 let edits = workbook.map(() => ({}));
-try {
-  const saved = JSON.parse(localStorage.getItem(storageKey) || '[]');
-  edits = workbook.map((sheet, index) => Object.fromEntries(
-    Object.entries(saved?.[index] || {}).filter(([address, value]) =>
-      validEdit(index, address, value))));
-} catch {
-  $('status').textContent = 'O armazenamento local está indisponível.';
+let version = 0, dirty = false, saving = false;
+const retry = element('button', 'Tentar novamente');
+retry.onclick = save;
+$('status').after(retry);
+retry.hidden = true;
+async function loadSimulation() {
+  $('status').textContent = 'Carregando cenário compartilhado…';
+  try {
+    const response = await fetch('/api/simulacao');
+    if (!response.ok) throw Error();
+    const data = await response.json();
+    if (data.edits.length !== workbook.length || data.edits.some((sheet,i) =>
+      !Object.entries(sheet).every(([key,value]) => validEdit(i,key,value)))) throw Error();
+    edits = data.edits;
+    version = data.version;
+    renderSim();
+    $('status').textContent = 'Cenário compartilhado • Salvamento automático';
+    document.querySelector('.bar').inert = false;
+  } catch {
+    $('status').textContent = 'Não foi possível carregar o cenário. Recarregue a página.';
+  }
 }
+window.addEventListener('beforeunload', event => {
+  if (saving || dirty) {
+    event.preventDefault();
+    event.returnValue = true;
+  }
+});
 const original = (sheet, address) => workbook[sheet].cells[address]?.[0];
 const number = (value, digits = 2) => typeof value === 'number'
   ? value.toLocaleString('pt-BR', {maximumFractionDigits: digits}) : value ?? '—';
@@ -271,12 +335,34 @@ function format(value, cell) {
   return number(value, 8);
 }
 
-function save() {
+async function save() {
+  dirty = true;
+  if (saving) return;
+  saving = true;
+  retry.hidden = true;
+  $('status').textContent = 'Salvando…';
   try {
-    localStorage.setItem(storageKey, JSON.stringify(edits));
-    $('status').textContent = 'Alterações salvas neste navegador.';
+    while (dirty) {
+      dirty = false;
+      const response = await fetch('/api/simulacao', {
+        method: 'PUT', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({version, edits})
+      });
+      if (response.status === 409) {
+        dirty = true;
+        $('status').textContent = 'Outra sessão alterou o cenário. Anote suas alterações não salvas e recarregue a página.';
+        return;
+      }
+      if (!response.ok) throw Error();
+      version++;
+    }
+    $('status').textContent = 'Alterações salvas no cenário compartilhado.';
   } catch {
-    $('status').textContent = 'Alterações aplicadas nesta sessão. O armazenamento local está indisponível.';
+    dirty = true;
+    $('status').textContent = 'Falha ao salvar. Mantenha a página aberta.';
+    retry.hidden = false;
+  } finally {
+    saving = false;
   }
 }
 function applyValue(sheet, address, value) {
@@ -477,7 +563,18 @@ function renderSim() {
   const productivity = element('details', null, 'panel');
   productivity.append(element('summary', 'Produtividade de referência'));
   const rates = [];
-  for (let row = 3; row <= 15; row++) rates.push(['B','D','E','F','G'].map(col => get(col + row)));
+  for (let row = 3; row <= 15; row++) {
+    const [activity, rate, unit, rateWithoutDiapers, unitWithoutDiapers] =
+      ['B','D','E','F','G'].map(col => get(col + row));
+    const isPalletReceive = String(activity).trim().toLowerCase() === 'pallet receive';
+    rates.push([
+      activity,
+      rate,
+      isPalletReceive ? unit + ' (com stretch)' : unit,
+      rateWithoutDiapers,
+      isPalletReceive ? unitWithoutDiapers + ' (sem stretch)' : unitWithoutDiapers
+    ]);
+  }
   productivity.append(table(['Atividade','Produtividade','Unidade','Produtividade sem fraldas','Unidade'], rates));
   $('sim').replaceChildren(container, ...scenarios.map(scenario => scenario.details), productivity);
 }
@@ -574,13 +671,13 @@ $('show-sim').addEventListener('click', () => showView(true));
 $('show-data').addEventListener('click', () => showView(false));
 $('reset').addEventListener('click', () => {
   if (edits.some(sheet => Object.keys(sheet).length) &&
-      !confirm('Restaurar os valores originais das oito abas?')) return;
+      !confirm('Restaurar as oito abas para todos os usuários?')) return;
   edits = workbook.map(() => ({}));
   save();
-  $('status').textContent = 'Valores originais restaurados.';
+
   showView(!$('sim').hidden);
 });
-renderSim();
+loadSimulation();
 
 
 </script>
