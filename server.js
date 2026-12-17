@@ -10,13 +10,16 @@ const html = fs.readFileSync('simulacao-fraldas.html','utf8');
 const truck = fs.readFileSync('caminhao-id-logistics.png');
 const workbook = JSON.parse(html.split('id="workbook">')[1].split('</script>')[0]);
 function valid(edits) {
-  return Array.isArray(edits) && edits.length === workbook.length &&
+  return Array.isArray(edits) && [workbook.length, workbook.length + 1].includes(edits.length) &&
     edits.every((sheet,i) => sheet && typeof sheet === 'object' && !Array.isArray(sheet) &&
       Object.entries(sheet).every(([key,value]) => {
         if (!Number.isFinite(value)) return false;
-        if (!i && /^(share|G)(19|2[0-9]|3[89]|4[0-8])$/.test(key))
+        // The optional last object holds the independent PPR scenario.
+        if (i === workbook.length && /^(D[3-9]|D1[0-5]|F5)$/.test(key)) return value > 0;
+        const index = i === workbook.length ? 0 : i;
+        if (!index && /^(share|G)(19|2[0-9]|3[89]|4[0-8])$/.test(key))
           return key.startsWith('share') ? value >= 0 && value <= 1 : value > 0;
-        const cell = workbook[i].cells[key];
+        const cell = workbook[index].cells[key];
         return Array.isArray(cell) && !cell[1] && typeof cell[0] === 'number';
       }));
 }

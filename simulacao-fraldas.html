@@ -60,7 +60,8 @@
 <main>
 <div class="bar" inert>
   <nav class="tabs" aria-label="Visualização">
-    <button id="show-sim" aria-pressed="true">Simulador</button>
+    <button id="show-sim" aria-pressed="true">Simulador MTM</button>
+    <button id="show-ppr" aria-pressed="false">Simulador PPR</button>
     <button id="show-data" aria-pressed="false">Dados e fórmulas</button>
   </nav>
   <button id="reset">Restaurar valores da planilha</button>
@@ -291,6 +292,25 @@ function validEdit(index, address, value) {
   return Boolean(editable(workbook[index].cells[address]));
 }
 let edits = workbook.map(() => ({}));
+let ppr = false;
+let pprValues = {};
+const histories = [[], []];
+let undoStack = histories[0];
+const inputs = () => ppr ? pprValues : edits[0];
+const referenceKey = row => workbook[0].cells['G' + row][1] || 'D' + (row - 14);
+const isRate = key => /^(D[3-9]|D1[0-5]|F5)$/.test(key);
+function storedSheets() {
+  return Object.keys(pprValues).length ? [...edits, pprValues] : edits;
+}
+function restoreSheets(sheets) {
+  edits = sheets.slice(0, workbook.length);
+  pprValues = sheets[workbook.length] || {};
+  histories.forEach(history => history.length = 0);
+}
+function selectMode(usePpr) {
+  ppr = usePpr;
+  undoStack = histories[Number(ppr)];
+}
 let version = 0, dirty = false, saving = false;
 const retry = element('button', 'Tentar novamente');
 retry.onclick = save;
@@ -299,9 +319,11 @@ retry.hidden = true;
 const draftKey = 'simulacao-fraldas-rascunho-v1';
 let shared = false;
 function validSheets(sheets) {
-  return Array.isArray(sheets) && sheets.length === workbook.length &&
+  return Array.isArray(sheets) && [workbook.length, workbook.length + 1].includes(sheets.length) &&
     sheets.every((sheet,i) => sheet && typeof sheet === 'object' && !Array.isArray(sheet) &&
-      Object.entries(sheet).every(([key,value]) => validEdit(i,key,value)));
+      Object.entries(sheet).every(([key,value]) => i === workbook.length
+        ? (isRate(key) ? Number.isFinite(value) && value > 0 : validEdit(0,key,value))
+        : validEdit(i,key,value)));
 }
 function loadSimulation() {
   const data = JSON.parse($('scenario')?.textContent || 'null');
@@ -309,7 +331,7 @@ function loadSimulation() {
   try { draft = JSON.parse(localStorage.getItem(draftKey)); } catch {}
   shared = Boolean(data && Number.isInteger(data.version) && validSheets(data.edits));
   if (shared) {
-    edits = data.edits;
+    restoreSheets(data.edits);
     version = data.version;
     $('status').textContent = 'Cenário compartilhado • Salvamento automático';
     if (validSheets(draft)) {
@@ -325,13 +347,12 @@ function loadSimulation() {
   } else {
     showDraft(validSheets(draft) ? draft : edits);
   }
-  renderSim();
+  showView(true);
   document.querySelector('.bar').removeAttribute('inert');
 }
 function showDraft(sheets) {
-  undoStack.length = 0;
   shared = false;
-  edits = sheets;
+  restoreSheets(sheets);
   $('status').textContent = 'Rascunho local • As edições ficam neste navegador e não são enviadas ao banco.';
   if (location.protocol !== 'file:') {
     retry.textContent = 'Recarregar cenário compartilhado';
@@ -365,7 +386,7 @@ function format(value, cell) {
 async function save() {
   if (!shared) {
     try {
-      localStorage.setItem(draftKey, JSON.stringify(edits));
+      localStorage.setItem(draftKey, JSON.stringify(storedSheets()));
       dirty = false;
       $('status').textContent = 'Rascunho salvo apenas neste navegador.';
     } catch {
@@ -384,7 +405,7 @@ async function save() {
       dirty = false;
       const response = await fetch('/api/simulacao', {
         method: 'PUT', headers: {'Content-Type':'application/json'},
-        body: JSON.stringify({version, edits})
+        body: JSON.stringify({version, edits: storedSheets()})
       });
       if (response.status === 409) {
         dirty = true;
@@ -403,18 +424,20 @@ async function save() {
     saving = false;
   }
 }
-const undoStack = [];
+
 const confirmed = new WeakMap();
 function rememberEdits() {
-  undoStack.push(edits.map(sheet => ({...sheet})));
+  undoStack.push(ppr ? {...pprValues} : edits.map(sheet => ({...sheet})));
   if (undoStack.length > 100) undoStack.shift();
 }
 function applyValue(sheet, address, value) {
-  const next = value === original(sheet, address) ? undefined : value;
-  if (edits[sheet][address] === next) return;
+  const target = ppr ? pprValues : edits[sheet];
+  const next = ppr && isRate(address) ? value :
+    value === original(sheet, address) ? undefined : value;
+  if (target[address] === next) return;
   rememberEdits();
-  if (next === undefined) delete edits[sheet][address];
-  else edits[sheet][address] = next;
+  if (next === undefined) delete target[address];
+  else target[address] = next;
   save();
 }
 document.addEventListener('keydown', event => {
@@ -426,7 +449,8 @@ document.addEventListener('keydown', event => {
       (field.validity.badInput || field.value !== confirmed.get(field)))) return;
   event.preventDefault();
   if (!undoStack.length) return;
-  edits = undoStack.pop();
+  if (ppr) pprValues = undoStack.pop();
+  else edits = undoStack.pop();
   const expanded = $('sim').querySelector('details')?.open;
   showView(!$('sim').hidden);
   if (expanded) $('sim').querySelector('details').open = true;
@@ -499,7 +523,12 @@ const processHeaders = ['Processo','Setor','Share (%)','Itens/dia','Paletes, cai
 
 function scenarioCalculator(index) {
   if (index !== 0) return calculator(workbook[index], edits[index]);
-  const overrides = {...edits[0]};
+  const overrides = {...inputs()};
+  if (ppr) {
+    for (const row of processRows) {
+      overrides['G' + row] ??= pprValues[referenceKey(row)] ?? null;
+    }
+  }
   const base = calculator(workbook[0], overrides);
   for (const row of processRows) {
     const total = base(row < 38 ? 'D31' : 'D50');
@@ -542,10 +571,12 @@ function processInput(row, column, refresh) {
     input.required = true;
     input.min = '0';
     input.max = '100';
-    input.value = Number(((edits[0][address] ?? defaultShares[row]) * 100).toPrecision(15));
+    input.value = Number(((inputs()[address] ?? defaultShares[row]) * 100).toPrecision(15));
   } else {
-    input.value = edits[0][address] ?? '';
-    const reference = calculator(workbook[0])(address);
+    input.value = inputs()[address] ?? '';
+    input.dataset.rateRow = row;
+    const reference = ppr ? pprValues[referenceKey(row)] :
+      calculator(workbook[0], Object.fromEntries(Object.entries(edits[0]).filter(([key]) => key !== address)))(address);
     input.placeholder = number(reference);
     input.title = 'Taxa de referência: ' + number(reference, 8) + '. Limpe o campo para usar essa taxa.';
   }
@@ -565,7 +596,8 @@ function processInput(row, column, refresh) {
 }
 
 function renderSim() {
-  const get = calculator(workbook[0], edits[0]);
+  const get = calculator(workbook[0], inputs());
+  const refreshers = [];
   const container = element('div', null, 'scenarios');
   for (const scenario of scenarios) {
     const {name, parameters, total, tph} = scenario;
@@ -584,16 +616,19 @@ function renderSim() {
     const processValues = [];
     function refreshResults() {
       const value = scenarioCalculator(0);
+      const missing = ppr && processRows.some(row => row >= scenario.start && row <= scenario.end &&
+        !value('G' + row) && value('D' + row) !== 0);
       const metrics = element('div', null, 'metrics');
       for (const [label, address] of [
         ['HC por hora','L'+total], ['HC em 4 turnos','M'+total], ['Horas-homem/dia','K'+total],
         ['TPH Total','J'+tph], ['TPH Inbound','K'+tph], ['TPH TFO','L'+tph]
       ]) {
         const card = element('div', null, 'metric');
-        card.append(element('span', label), element('strong', number(value(address))));
+        card.append(element('span', label), element('strong', missing ? '—' : number(value(address))));
         metrics.append(card);
       }
       output.replaceChildren(metrics);
+      if (missing) output.append(element('p', 'Preencha as taxas PPR dos processos ativos para calcular os indicadores.', 'help'));
       if (scenario.start === 38) {
         output.append(element('p', 'Itens de outros produtos: ' + number(value('D51')) +
           ' · Itens de fraldas: ' + number(value('D52')), 'help'));
@@ -604,7 +639,8 @@ function renderSim() {
       }
       for (const [node, address] of processValues) {
         const result = value(address);
-        node.textContent = number(result);
+        const needsRate = ppr && /^[I-M]/.test(address) && !value('G' + address.slice(1));
+        node.textContent = needsRate ? '—' : number(result);
       }
     }
     const rows = [];
@@ -619,6 +655,7 @@ function renderSim() {
       }));
     }
     const processes = table(processHeaders, rows);
+    refreshers.push(refreshResults);
     refreshResults();
     panel.append(fields, output);
     container.append(panel);
@@ -626,7 +663,32 @@ function renderSim() {
     scenario.details = details;
   }
   const productivity = element('details', null, 'panel');
-  productivity.append(element('summary', 'Produtividade de referência MTM'));
+  productivity.open = ppr;
+  productivity.append(element('summary', ppr ? 'Produtividade de referência PPR' : 'Produtividade de referência MTM'));
+  if (ppr) productivity.append(element('p', 'Informe as taxas por hora. Uma Taxa/h digitada em Processos substitui a referência até ser apagada.', 'help'));
+  function rateField(key, label) {
+    const field = element('input', null, 'process-input');
+    field.type = 'number';
+    field.step = 'any';
+    field.dataset.reference = key;
+    field.setAttribute('aria-label', label);
+    field.value = pprValues[key] ?? '';
+    field.placeholder = '—';
+    confirmed.set(field, field.value);
+    field.addEventListener('change', () => {
+      field.setCustomValidity(field.value && !(field.valueAsNumber > 0) ? 'Informe uma taxa positiva.' : '');
+      if (!field.reportValidity()) return;
+      confirmed.set(field, field.value);
+      applyValue(0, key, field.value ? field.valueAsNumber : undefined);
+      for (const input of $('sim').querySelectorAll('[data-rate-row]')) {
+        if (referenceKey(Number(input.dataset.rateRow)) !== key) continue;
+        input.placeholder = number(pprValues[key]);
+        input.title = 'Referência PPR: ' + number(pprValues[key], 8);
+      }
+      refreshers.forEach(refresh => refresh());
+    });
+    return field;
+  }
   const rates = [];
   for (let row = 3; row <= 15; row++) {
     const [activity, rate, unit, rateWithoutDiapers, unitWithoutDiapers] =
@@ -634,14 +696,15 @@ function renderSim() {
     const isPalletReceive = String(activity).trim().toLowerCase() === 'pallet receive';
     rates.push([
       activity,
-      rate,
+      ppr ? rateField('D' + row, activity + (isPalletReceive ? ' com stretch' : '')) : rate,
       isPalletReceive ? unit + ' (com stretch)' : unit,
-      rateWithoutDiapers,
+      ppr && isPalletReceive ? rateField('F5', activity + ' sem stretch') : rateWithoutDiapers,
       isPalletReceive ? unitWithoutDiapers + ' (sem stretch)' : unitWithoutDiapers
     ]);
   }
   productivity.append(table(['Atividade','Produtividade','Unidade','Produtividade sem fraldas','Unidade'], rates));
-  $('sim').replaceChildren(container, ...scenarios.map(scenario => scenario.details), productivity);
+  const panels = [container, ...scenarios.map(scenario => scenario.details)];
+  $('sim').replaceChildren(...(ppr ? [productivity, ...panels] : [...panels, productivity]));
 }
 
 function renderGrid() {
@@ -724,7 +787,11 @@ for (const [index, sheet] of workbook.entries()) {
 }
 $('sheet').addEventListener('change', renderGrid);
 function showView(showSim) {
-  $('show-sim').setAttribute('aria-pressed', String(showSim));
+  if (!showSim) selectMode(false);
+  $('show-sim').setAttribute('aria-pressed', String(showSim && !ppr));
+  $('show-ppr').setAttribute('aria-pressed', String(showSim && ppr));
+  $('reset').textContent = ppr ? 'Restaurar valores PPR' : 'Restaurar valores MTM';
+  $('process-help').textContent = 'Edite o Share (%) e a Taxa/h em cada cenário. Apague uma taxa para voltar à referência ' + (ppr ? 'PPR.' : 'MTM.');
   $('show-data').setAttribute('aria-pressed', String(!showSim));
   $('sim').hidden = !showSim;
   $('process-help').hidden = !showSim;
@@ -732,13 +799,17 @@ function showView(showSim) {
   if (showSim) renderSim();
   else renderGrid();
 }
-$('show-sim').addEventListener('click', () => showView(true));
+$('show-sim').addEventListener('click', () => { selectMode(false); showView(true); });
+$('show-ppr').addEventListener('click', () => { selectMode(true); showView(true); });
 $('show-data').addEventListener('click', () => showView(false));
 $('reset').addEventListener('click', () => {
-  if (edits.some(sheet => Object.keys(sheet).length) &&
-      !confirm(shared ? 'Restaurar as oito abas para todos os usuários?' : 'Restaurar as oito abas do rascunho local?')) return;
-  if (edits.some(sheet => Object.keys(sheet).length)) rememberEdits();
-  edits = workbook.map(() => ({}));
+  const changed = ppr ? Object.keys(pprValues).length : edits.some(sheet => Object.keys(sheet).length);
+  if (!changed) return;
+  const name = ppr ? 'PPR' : 'MTM (oito abas)';
+  if (!confirm('Restaurar ' + name + (shared ? ' para todos os usuários?' : ' no rascunho local?'))) return;
+  rememberEdits();
+  if (ppr) pprValues = {};
+  else edits = workbook.map(() => ({}));
   save();
 
   showView(!$('sim').hidden);
